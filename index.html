@@ -9,7 +9,7 @@ button,input,select{font:inherit;box-sizing:border-box;padding:11px;margin:4px 0
 input,select,.wide{width:100%}
 .row{display:flex;gap:4px}.row button{flex:1;padding:8px 0}
 .on{background:var(--m);color:#fff}
-.item{background:#fff;border-radius:14px;padding:12px;margin:8px 0}
+.item{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#fff;border-radius:14px;padding:12px;margin:8px 0}
 .ico{font-size:2rem;float:left;margin-right:12px}
 #ring{position:fixed;inset:0;background:var(--m);color:#fff;padding:40px 20px;text-align:center;font-size:1.6rem}
 </style></head><body><main id="app"></main>
@@ -71,12 +71,31 @@ function home(){
   items.forEach(it=>{
     const box=el("div","","item");el("span",it.icon,"ico",box);
     el("b",`${it.from}-${it.to} ${it.name}${it.alarm?" ⏰":""}`,"",box);el("br","","",box);
-    btn("Editează",()=>form(it),box,"");
-    btn("Șterge",()=>remove(it,box),box,"");
-    btn("📅 În calendar",()=>calendar(it),box,"");
+    hold(box,()=>{
+      const menu=el("div","","",box);
+      btn("Editează",()=>form(it),menu,"");
+      btn("Șterge",()=>remove(it,box),menu,"");
+      btn("📅 În calendar",()=>calendar(it),menu,"");
+      btn("Închide",home,menu,"");
+    });
   });
   btn("➕ Adaugă",()=>form());
   btn("🎨 Schimbă tema",chooseTheme);
+}
+
+// Meniul apare după 5 secunde de ținut apăsat
+function hold(box,open){
+  let timer,x,y,done=false;
+  const cancel=()=>{clearTimeout(timer);box.style.opacity=1;box.style.transition="none"};
+  box.onpointerdown=e=>{
+    if(done||e.button>0)return;
+    x=e.clientX;y=e.clientY;
+    box.style.transition="opacity 5s linear";box.style.opacity=.5;
+    timer=setTimeout(()=>{done=true;cancel();navigator.vibrate?.(100);open()},5000);
+  };
+  box.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>15)cancel()};
+  box.onpointerup=box.onpointercancel=box.onpointerleave=cancel;
+  box.oncontextmenu=e=>e.preventDefault();
 }
 
 function remove(it,box){
