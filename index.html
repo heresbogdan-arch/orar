@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ro"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orarul meu</title><link rel="manifest" href="manifest.json">
+<style>
+body{margin:0;min-height:100vh;background:#f4f2fa;color:#14193a;font:17px/1.4 system-ui,sans-serif;--m:#6b3fa0}
+main{max-width:480px;margin:auto;padding:16px}
+button,input,select{font:inherit;box-sizing:border-box;padding:11px;margin:4px 0;border-radius:12px;border:2px solid var(--m);background:#fff;color:#14193a}
+input,select,.wide{width:100%}
+.row{display:flex;gap:4px}.row button{flex:1;padding:8px 0}
+.on{background:var(--m);color:#fff}
+.item{background:#fff;border-radius:14px;padding:12px;margin:8px 0}
+.ico{font-size:2rem;float:left;margin-right:12px}
+#ring{position:fixed;inset:0;background:var(--m);color:#fff;padding:40px 20px;text-align:center;font-size:1.6rem}
+</style></head><body><main id="app"></main>
+<script src="themes.js"></script>
+<script>
+const app=document.getElementById("app");
+const DAYS=["Lu","Ma","Mi","Jo","Vi","Sâ","Du"],LONG=["Luni","Marți","Miercuri","Joi","Vineri","Sâmbătă","Duminică"];
+const ICONS={"🧮":"matem","🧬":"biolog","🩰":"balet","📖":"român","🌍":"geogra","🏛":"istor","🔬":"fizic|chim","🇬🇧":"englez","🎨":"desen","🎵":"muzic","⚽":"fotbal|sport","🥋":"karate","🏊":"înot","💼":"munc|servic","🍽":"masă|prânz|cină","😴":"somn","⭐":""};
+let data={items:[],bg:{},theme:""};
+try{Object.assign(data,JSON.parse(localStorage.getItem("orar")||"{}"))}catch(e){}
+const keep=()=>{try{localStorage.setItem("orar",JSON.stringify(data))}catch(e){alarmNote="Nu pot salva datele în acest browser."}};
+let alarmNote="";
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const date=s=>new Date(s+"T12:00");
+const wd=d=>(d.getDay()+6)%7;
+const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+let day=iso(new Date());
+
+function el(tag,text,cls,box=app){const e=document.createElement(tag);e.textContent=text||"";if(cls)e.className=cls;box.append(e);return e}
+function btn(text,fn,box=app,cls="wide"){const b=el("button",text,cls,box);b.onclick=fn;return b}
+function select(options,value){const s=el("select");options.forEach(([v,t])=>{el("option",t,"",s).value=v});s.value=value;return s}
+
+// Până când se repetă, pornind de la data aleasă
+function last(it){
+  const d=date(it.date);
+  if(it.scope==="once")return it.date;
+  if(it.scope==="week")return iso(add(d,6-wd(d)));
+  if(it.scope==="month")return iso(new Date(d.getFullYear(),d.getMonth()+1,0,12));
+  if(it.scope==="year")return d.getFullYear()+"-12-31";
+  return "9999-12-31";
+}
+const shows=(it,s)=>s>=it.date&&s<=last(it)&&!(it.skip||[]).includes(s)&&(it.scope==="week"||wd(date(s))===wd(date(it.date)));
+const list=s=>data.items.filter(it=>shows(it,s)).sort((a,b)=>a.from.localeCompare(b.from));
+
+function paint(){
+  const t=THEMES[data.bg[day]||data.theme];if(!t)return;
+  document.body.style.setProperty("--m",t.main);
+  document.body.style.background=`${t.art} right bottom/min(80vw,420px) no-repeat fixed, ${t.bg}`;
+}
+const GROUPS={"Fată":[["Balerină","balerina"],["Fluture","fluture"],["Floare","floare"],["Pisică","pisica"],["Coroană","coroana"]],"Băiat":[["Mașină","masina"],["Karatist","karate"],["Minge","minge"],["Rachetă","racheta"],["Chitară","chitara"]]};
+function chooseTheme(){
+  app.innerHTML="";el("h1","Alege tema");
+  for(const [g,l] of Object.entries(GROUPS)){el("h2",g);l.forEach(([n,id])=>btn(n,()=>{data.theme=id;data.bg={};keep();home()}))}
+}
+
+function home(){
+  app.innerHTML="";paint();
+  const d=date(day),mon=add(d,-wd(d));
+  el("h1",`${LONG[wd(d)]}, ${d.toLocaleDateString("ro-RO",{day:"numeric",month:"long"})}`);
+  if(alarmNote)el("p",alarmNote);
+  const row=el("div","","row");
+  btn("‹",()=>{day=iso(add(d,-7));home()},row,"");
+  DAYS.forEach((n,k)=>{const s=iso(add(mon,k));btn(n,()=>{day=s;home()},row,s===day?"on":"")});
+  btn("›",()=>{day=iso(add(d,7));home()},row,"");
+  const pick=el("input");pick.type="date";pick.value=day;pick.onchange=()=>{if(pick.value){day=pick.value;home()}};
+  const items=list(day);
+  if(!items.length)el("p","Nimic programat. Apasă „Adaugă”.","item");
+  items.forEach(it=>{
+    const box=el("div","","item");el("span",it.icon,"ico",box);
+    el("b",`${it.from}-${it.to} ${it.name}${it.alarm?" ⏰":""}`,"",box);el("br","","",box);
+    btn("Editează",()=>form(it),box,"");
+    btn("Șterge",()=>remove(it,box),box,"");
+    btn("📅 În calendar",()=>calendar(it),box,"");
+  });
+  btn("➕ Adaugă",()=>form());
+  btn("🎨 Schimbă tema",chooseTheme);
+}
+
+function remove(it,box){
+  box.innerHTML="";el("p",`Ștergi „${it.name}”?`,"",box);
+  const drop=()=>{data.items=data.items.filter(x=>x!==it);keep();home()};
+  if(it.scope!=="once")btn("Doar în această zi",()=>{(it.skip=it.skip||[]).push(day);keep();home()},box);
+  btn(it.scope==="once"?"Da, șterge":"Toate repetările",drop,box);
+  btn("Renunță",home,box);
+}
+
+function form(it){
+  app.innerHTML="";el("h1",it?"Editează":"Adaugă");
+  const field=(label,type,value)=>{el("label",label);const i=el("input");i.type=type;i.value=value;return i};
+  const name=field("Activitatea","text",it?.name||"");
+  el("label","Pictograma");
+  const icon=select(Object.keys(ICONS).map(k=>[k,`${k} ${ICONS[k].split("|")[0]}`]),it?.icon||"⭐");
+  name.oninput=()=>{const f=Object.entries(ICONS).find(([,re])=>re&&new RegExp(re,"i").test(name.value));icon.value=f?f[0]:"⭐"};
+  const from=field("De la","time",it?.from||"08:00"),to=field("Până la","time",it?.to||"08:50");
+  const start=field("Începând cu data","date",it?.date||day);
+  el("label","Cât timp să apară");
+  const scope=select([["once","Doar în data aleasă"],["week","Zilnic, restul săptămânii"],["month","Săptămânal, în luna respectivă"],["year","Săptămânal, în anul respectiv"],["always","Săptămânal, mereu"]],it?.scope||"once");
+  el("label","Alarmă");
+  const alarm=select([["","Fără alarmă"],["0","La ora de început"],["5","Cu 5 minute înainte"],["15","Cu 15 minute înainte"]],it?.alarm?it.before:"");
+  el("label","Fundalul acestei zile");
+  const mine=Object.values(GROUPS).find(l=>l.some(x=>x[1]===data.theme));
+  const bg=select([["","Tema generală"],...mine.map(([n,id])=>[id,n])],data.bg[start.value]||"");
+  bg.onchange=()=>{const t=THEMES[bg.value||data.theme];document.body.style.background=`${t.art} right bottom/min(80vw,420px) no-repeat fixed, ${t.bg}`};
+  const msg=el("p");
+  btn("Salvează",()=>{
+    if(!name.value.trim()||!start.value||!from.value||to.value<=from.value){msg.textContent="Completează numele, data și ore corecte.";return}
+    const next={id:it?.id||Date.now(),name:name.value.trim(),icon:icon.value,from:from.value,to:to.value,date:start.value,scope:scope.value,alarm:alarm.value!=="",before:alarm.value,skip:it?.skip};
+    data.items=data.items.filter(x=>x!==it).concat(next);
+    if(bg.value)data.bg[next.date]=bg.value;else delete data.bg[next.date];
+    day=next.date;keep();
+    home();
+  });
+  btn("Renunță",home);
+}
+
+// Memento în Google Calendar: anunță și cu aplicația închisă
+function calendar(it){
+  const s=it.scope==="once"?it.date:day,t=x=>s.replace(/-/g,"")+"T"+x.replace(":","")+"00";
+  const q=new URLSearchParams({action:"TEMPLATE",text:`${it.icon} ${it.name}`,dates:t(it.from)+"/"+t(it.to),ctz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+  if(it.scope!=="once"){
+    const until=last(it)<"9999"?";UNTIL="+last(it).replace(/-/g,"")+"T235959Z":"";
+    q.set("recur",`RRULE:FREQ=${it.scope==="week"?"DAILY":"WEEKLY"}${until}`);
+  }
+  window.open("https://calendar.google.com/calendar/render?"+q,"_blank");
+}
+
+// Alarma din aplicație (cât timp aplicația este deschisă)
+let audio,fired={},snoozed=[];
+document.addEventListener("click",()=>{audio=audio||new AudioContext();audio.resume()});
+function ring(it){
+  if(document.getElementById("ring"))return false;
+  const box=el("div","","",document.body);box.id="ring";
+  el("p",`⏰ ${it.icon} ${it.name} (${it.from})`,"",box);
+  const beep=()=>{
+    navigator.vibrate?.(500);if(!audio)return;
+    const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start();o.stop(audio.currentTime+.5);
+  };
+  beep();const loop=setInterval(beep,1200);
+  const stop=()=>{clearInterval(loop);box.remove()};
+  [5,10].forEach(m=>btn(`Amână ${m} minute`,()=>{snoozed.push({it,at:Date.now()+m*60000});stop()},box));
+  btn("Oprește",stop,box);
+  return true;
+}
+setInterval(()=>{
+  const now=new Date(),today=iso(now),mins=now.getHours()*60+now.getMinutes();
+  list(today).filter(it=>it.alarm).forEach(it=>{
+    const [h,m]=it.from.split(":"),key=today+it.id+it.from;
+    if(!fired[key]&&mins===h*60+ +m-it.before&&ring(it))fired[key]=1;
+  });
+  const k=snoozed.findIndex(x=>x.at<=Date.now());
+  if(k>=0&&ring(snoozed[k].it))snoozed.splice(k,1);
+},5000);
+
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+data.theme?home():chooseTheme();
+</script></body></html>
